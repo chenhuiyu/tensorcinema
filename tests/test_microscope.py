@@ -66,7 +66,9 @@ def test_export_html_is_self_contained(tmp_path):
     page = out.read_text(encoding="utf-8")
     assert "Neural Microscope" in page
     assert "synthetic" in page
-    assert "http://" not in page and "https://" not in page  # no external assets
+    # No external assets (scripts/styles/images); a plain GitHub anchor is fine.
+    assert 'src="http' not in page and "href=\"http" not in page.replace(
+        'href="https://github.com/chenhuiyu/tensorcinema"', "")
     assert "水" in page  # probe words embedded
 
 

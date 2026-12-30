@@ -130,21 +130,83 @@ script and tokenisation. Bring your own concepts:
 `probe({"dog": {"en": "dog", "zh": "狗", ...}, ...})`, or a carrier
 template: `probe(..., template="The word is {word}")`.
 
+### Act V — Logit lens: force the model to speak mid-network
+
+Probing shows where meaning lives. The logit lens asks what the model
+would *say* if each layer had to answer: final norm + LM head applied to
+every layer's hidden state, with a carrier sentence
+(`"The word is {word} and it means"`).
+
+```python
+result.lens = scope.logit_lens(DEFAULT_CONCEPTS)
+```
+
+On Qwen2.5-0.5B the convergence is startling: at **layer 21, all eight
+languages' top word for water is the English " water"** (P = 0.51–0.97,
+whether the input was *water*, 水, *eau*, *Wasser*, *вода* or 물) —
+then the final layers convert meaning back into grammar (" the", " a").
+*Freedom* does the same a layer earlier. Middle layers, honestly, are
+mostly noise: massive activations hijack the unembedding and the top
+word is junk. The page shows that too, labelled as what it is. This is
+the three-stage pattern of Wendler et al. (ACL 2024) — input space →
+concept space → output space — reproduced on a 0.5B model on CPU.
+
+### Final act — Activation patching: don't just watch, intervene
+
+Correlation is not causation, so the last act transplants activations:
+
+```python
+result.patching = scope.patch(
+    clean_prompt="The capital of France is the city of",
+    corrupted_prompt="The capital of China is the city of",
+    target_token=" Paris", baseline_token=" Beijing",
+    positions={"subject token": (3, 3), "last token": (-1, -1)})
+```
+
+Patch the **subject token** (" France" → " China") and recovery is
+≈1.00 in early blocks, decaying to 0.00 at the end. Patch the **last
+token** and it is the mirror image: ≈0.00 until blocks 17–21, then
+0.99. The two curves cross where the fact physically moves house —
+carried at the subject position early, delivered to the output position
+late. You cannot see that crossing by probing; you have to intervene.
+(Method: causal tracing, Meng et al., NeurIPS 2022. Caveats — single-token
+answers, one prompt pair is an anecdote — are on the page and in
+[`docs/interpretability.md`](docs/interpretability.md), which maps the
+whole ladder: probing → logit lens → patching, and where
+TransformerLens / SAELens / circuit-tracer take over.)
+
 ## Examples
 
 ```bash
-python examples/attention.py        # scaled dot-product attention
-python examples/mlp.py              # two-layer MLP
-python examples/neural_microscope.py  # cross-lingual concept space (needs [microscope])
+python examples/attention.py          # scaled dot-product attention
+python examples/multihead_attention.py  # 4 heads, side-by-side slices
+python examples/mlp.py                # two-layer MLP
+python examples/gradient.py           # forward + backward in one movie
+python examples/neural_microscope.py  # probing + logit lens + patching (needs [microscope])
+python examples/patching.py           # causal transplant table (needs [microscope])
 ```
 
+**Multi-head attention** films the reshape `(4×16) → (4 heads × 4 × 4)`:
+batched tensors render as one slice per head, so you can watch four
+heads build four different attention maps from the same input — every
+row really sums to 1. **Gradient** wraps `loss.backward()` in the same
+`trace()` block: act II is cross-entropy backward, the transposes that
+turn activations into gradient shapes, ReLU's gate zeroing dead rows,
+and a final frame that is the real `w1.grad`.
+
+![Multi-head attention, filmed head by head](docs/assets/multihead.gif)
+
 Pre-rendered interactive demos live in [`docs/`](docs/)
-([attention](docs/attention.html) · [mlp](docs/mlp.html) · [neural microscope](docs/microscope.html)) — open them in a browser.
+([attention](docs/attention.html) · [multi-head](docs/multihead.html) ·
+[mlp](docs/mlp.html) · [gradient](docs/gradient.html) ·
+[neural microscope](docs/microscope.html)) — open them in a browser.
 
 ## Roadmap
 
-- [ ] Backward-pass filming (gradients as a second act)
-- [ ] Multi-head attention view (per-head slices side by side)
+- [x] Backward-pass filming (gradients as a second act)
+- [x] Multi-head attention view (per-head slices side by side)
+- [x] Logit lens overlay (what each layer would say)
+- [x] Activation patching (causal verification, subject vs last token)
 - [ ] MP4 export and narrated walkthroughs
 - [ ] Diff mode: same input, two checkpoints, side-by-side movies
 - [x] Neural Microscope: cross-lingual concept-space probing
@@ -162,8 +224,10 @@ TensorCinema films the computation you actually ran.
 **中文简介**：TensorCinema 把一次真实的 PyTorch 前向传播拍成可交互的"电影"。
 每个热力图格子都是模型真实算出的数（用 `TorchDispatchMode` 追踪，不是画的、
 不是 LLM 编的）。装饰器一行接入，导出交互式 HTML、GIF 和 JSON IR，
-适合教学、调试和写技术博客。新增 Neural Microscope：把同一概念的八种语言
-（water/水/eau/Wasser/вода…）喂进同一个模型，逐层提取神经元激活，
-看概念空间在哪里形成、哪些神经元只认含义不认语言。
+适合教学、调试和写技术博客。Neural Microscope 把同一概念的八种语言
+（water/水/eau/Wasser/вода…）喂进同一个模型，逐层看概念空间；logit lens
+逼模型在中间层开口（第 21 层八种语言的 water 全部汇合到英文 " water"）；
+activation patching 把一块激活从 France 的句子移植到 China 的句子，
+看答案在第几层搬家——从观察升级到因果干预。
 
 MIT © Huiyu Chen

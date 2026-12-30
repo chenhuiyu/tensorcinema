@@ -20,12 +20,27 @@ def main() -> None:
 
     scope = NeuralMicroscope(model)
     result = scope.probe(DEFAULT_CONCEPTS, pooling="mean")
+    # Act V: logit lens with a carrier sentence — which language's word
+    # surfaces first when the model is forced to speak mid-network?
+    result.lens = scope.logit_lens(DEFAULT_CONCEPTS)
+    # Final act: causal verification.  Transplant activations from a
+    # France prompt into a China prompt, at the subject token and at
+    # the last token, and watch the answer move house.
+    result.patching = scope.patch(
+        clean_prompt="The capital of France is the city of",
+        corrupted_prompt="The capital of China is the city of",
+        target_token=" Paris", baseline_token=" Beijing",
+        positions={"subject token": (3, 3), "last token": (-1, -1)})
     print(result.summary())
     print("\nLayer-by-layer alignment (same-concept cosine / gap):")
     for layer, stats in enumerate(result.alignment):
         marker = "  <- peak" if layer == result.best_layer else ""
         print(f"  layer {layer:>2}: {stats['same_concept']:.3f}  "
               f"gap {stats['gap']:+.3f}{marker}")
+    print()
+    print(result.lens.summary())
+    print()
+    print(result.patching.summary())
     result.export_html(output)
     print(f"\nWrote {output}")
 

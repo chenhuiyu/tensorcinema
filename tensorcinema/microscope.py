@@ -43,6 +43,7 @@ import numpy as np
 __all__ = [
     "DEFAULT_CONCEPTS",
     "LANGUAGES",
+    "LensResult",
     "MicroscopeResult",
     "NeuralMicroscope",
     "analyze",
@@ -157,6 +158,59 @@ def _concept_selectivity(x: np.ndarray, labels: Sequence[Label]) -> np.ndarray:
 
 
 @dataclass
+class LensResult:
+    """Logit lens: what each layer would say if forced to answer early.
+
+    For every probe, the final norm + LM head are applied to each
+    layer's last-token hidden state (the classic logit lens; nostalgebraist
+    2020).  Early layers usually echo the input token, middle layers are
+    often uninterpretable (massive activations dominate the unembedding),
+    and late layers converge on the real next-token distribution.  With a
+    carrier template ("The word is {word} and it means") the interesting
+    signal is cross-lingual: which language's word surfaces first?
+    """
+
+    model_name: str
+    template: str
+    labels: List[Label]
+    # top[layer][probe] = [(token_text, prob), ...]
+    top: List[List[List[Tuple[str, float]]]] = field(default_factory=list)
+
+    @property
+    def n_layers(self) -> int:
+        return len(self.top)
+
+    def top_token(self, layer: int, concept: str, lang: str) -> Tuple[str, float]:
+        for i, (c, l, _) in enumerate(self.labels):
+            if c == concept and l == lang:
+                return self.top[layer][i][0]
+        raise KeyError((concept, lang))
+
+    def summary(self) -> str:
+        lines = [f"Logit lens — {self.model_name}  template={self.template!r}"]
+        concepts = sorted({c for c, _, _ in self.labels})
+        for concept in concepts[:3]:
+            langs = [l for c, l, _ in self.labels if c == concept]
+            for layer in sorted({0, self.n_layers // 2, self.n_layers - 2,
+                                 self.n_layers - 1}):
+                row = "  ".join(
+                    f"{lang}:{self.top_token(layer, concept, lang)[0]!r}"
+                    f"({self.top_token(layer, concept, lang)[1]:.2f})"
+                    for lang in langs[:4])
+                lines.append(f"  {concept} layer {layer:>2}: {row}")
+        return "\n".join(lines)
+
+    def to_dict(self) -> dict:
+        return {
+            "template": self.template,
+            "labels": [{"concept": c, "lang": lang, "text": text}
+                       for c, lang, text in self.labels],
+            "top": [[[[tok, round(prob, 4)] for tok, prob in cell]
+                     for cell in layer] for layer in self.top],
+        }
+
+
+@dataclass
 class MicroscopeResult:
     """Everything the microscope measured, ready to render or inspect."""
 
@@ -173,6 +227,8 @@ class MicroscopeResult:
     cosine: List[np.ndarray] = field(default_factory=list)       # per layer [n,n]
     selectivity: List[np.ndarray] = field(default_factory=list)  # per layer [d]
     massive: List[Tuple[int, float]] = field(default_factory=list)  # (neuron, var share)
+    lens: Optional["LensResult"] = None        # optional logit-lens overlay
+    patching: object = None                    # optional PatchResult (causal act)
 
     @property
     def n_layers(self) -> int:
@@ -281,6 +337,9 @@ class MicroscopeResult:
             "language_names": {k: LANGUAGES.get(k, k) for k in self.languages},
             "best_layer": self.best_layer,
             "layers": layers,
+            "lens": self.lens.to_dict() if self.lens is not None else None,
+            "patching": (self.patching.to_dict()
+                         if self.patching is not None else None),
         }
 
     def export_html(self, path: str) -> str:
@@ -411,6 +470,155 @@ class NeuralMicroscope:
         return analyze(hidden, labels, model_name=self.model_name,
                        pooling=pooling, template=template, normalize=normalize)
 
+    # -- logit lens --------------------------------------------------------
+    def logit_lens(
+        self,
+        concepts: Mapping[str, Mapping[str, str]] = DEFAULT_CONCEPTS,
+        template: str = "The word is {word} and it means",
+        top_k: int = 3,
+    ) -> LensResult:
+        """Apply the final norm + LM head to every layer, per probe.
+
+        Answers "if the model had to speak at layer L, what word would
+        come out?"  With the default carrier template the late layers
+        reveal which language the model pivots through: on Qwen2.5-0.5B,
+        layer 21 answers " water" whether the input word was water, 水
+        or eau — the English word surfaces before the final layers turn
+        it back into grammar.  Middle layers are mostly noise (massive
+        activations hijack the unembedding); that noise is data too, and
+        the page says so instead of hiding it.
+        """
+        from .patching import find_final_norm
+
+        torch = self._torch
+        norm = find_final_norm(self.model)
+        head = self.model.get_output_embeddings()
+        labels: List[Label] = []
+        top: Optional[List[List[List[Tuple[str, float]]]]] = None
+        for concept, by_lang in concepts.items():
+            for lang, word in by_lang.items():
+                ids = self.tokenizer(template.format(word=word),
+                                     return_tensors="pt").to(self.device)
+                with torch.no_grad():
+                    out = self.model(**ids, output_hidden_states=True)
+                if top is None:
+                    top = [[] for _ in out.hidden_states]
+                for layer, state in enumerate(out.hidden_states):
+                    h = state[0, -1]
+                    with torch.no_grad():
+                        logits = head(norm(h) if norm is not None else h)
+                    probs = logits.softmax(-1)
+                    vals, idx = probs.topk(top_k)
+                    top[layer].append([
+                        (self.tokenizer.decode([int(i)]), float(v))
+                        for v, i in zip(vals, idx)])
+                labels.append((concept, lang, word))
+        assert top is not None
+        return LensResult(model_name=self.model_name, template=template,
+                          labels=labels, top=top)
+
+    # -- activation patching ------------------------------------------------
+    def patch(
+        self,
+        clean_prompt: str,
+        corrupted_prompt: str,
+        target_token: str,
+        baseline_token: str,
+        positions: Optional[Mapping[str, Tuple[int, int]]] = None,
+    ):
+        """Transplant residual-stream activations, layer by layer.
+
+        ``positions`` maps a label to ``(clean_index, corrupted_index)``
+        token positions; negative indices count from the end.  Default:
+        the last token only.  For the subject-vs-output story pass e.g.
+        ``{"subject": (3, 3), "last token": (-1, -1)}``.
+
+        ``target_token`` / ``baseline_token`` must each be a single token
+        for this model's tokenizer (e.g. ``" Paris"`` / ``" Beijing"``);
+        a ValueError is raised otherwise, because multi-token answers
+        need sequence scoring this simple metric does not do.
+        """
+        from .patching import PatchResult, find_decoder_layers, recovery_fraction
+
+        torch = self._torch
+
+        def single_id(text: str) -> int:
+            ids = self.tokenizer.encode(text)
+            if len(ids) != 1:
+                raise ValueError(
+                    f"{text!r} is {len(ids)} tokens for {self.model_name}; "
+                    "patch() needs single-token target/baseline answers")
+            return ids[0]
+
+        target_id, baseline_id = single_id(target_token), single_id(baseline_token)
+        positions = dict(positions or {"last token": (-1, -1)})
+
+        def run(prompt: str):
+            ids = self.tokenizer(prompt, return_tensors="pt").to(self.device)
+            with torch.no_grad():
+                return ids, self.model(**ids, output_hidden_states=True)
+
+        _, clean_out = run(clean_prompt)
+        corrupted_ids, corrupted_out = run(corrupted_prompt)
+
+        def logit_diff(logits) -> float:
+            return float(logits[target_id] - logits[baseline_id])
+
+        clean_logits = clean_out.logits[0, -1]
+        corrupted_logits = corrupted_out.logits[0, -1]
+        clean_ld, corrupted_ld = logit_diff(clean_logits), logit_diff(corrupted_logits)
+        clean_h = [h[0].clone() for h in clean_out.hidden_states]  # [tokens, d]
+        n_clean = clean_h[0].shape[0]
+        n_corr = corrupted_ids.input_ids.shape[1]
+
+        def resolve(index: int, length: int) -> int:
+            return index if index >= 0 else length + index
+
+        layers = find_decoder_layers(self.model)
+        recovery: dict = {label: [] for label in positions}
+        target_prob: dict = {label: [] for label in positions}
+        descriptions: dict = {}
+        for label, (clean_pos, corr_pos) in positions.items():
+            pc, px = resolve(clean_pos, n_clean), resolve(corr_pos, n_corr)
+            descriptions[label] = (
+                f"clean token {pc} "
+                f"{self.tokenizer.decode([int(self.tokenizer.encode(clean_prompt)[pc])])!r}"
+                f" -> corrupted token {px}")
+            for layer in range(len(layers)):
+                # hidden_states[layer + 1] is block `layer`'s output.
+                donor = clean_h[layer + 1][pc].clone()
+
+                def hook(module, inputs, output, donor=donor, px=px):
+                    hidden = output[0] if isinstance(output, tuple) else output
+                    patched = hidden.clone()
+                    patched[0, px] = donor
+                    if isinstance(output, tuple):
+                        return (patched,) + output[1:]
+                    return patched
+
+                handle = layers[layer].register_forward_hook(hook)
+                try:
+                    with torch.no_grad():
+                        out = self.model(**corrupted_ids)
+                finally:
+                    handle.remove()
+                logits = out.logits[0, -1]
+                recovery[label].append(recovery_fraction(
+                    logit_diff(logits), corrupted_ld, clean_ld))
+                target_prob[label].append(
+                    float(logits.softmax(-1)[target_id]))
+
+        return PatchResult(
+            model_name=self.model_name,
+            clean_prompt=clean_prompt, corrupted_prompt=corrupted_prompt,
+            target_token=target_token, baseline_token=baseline_token,
+            clean_logit_diff=clean_ld, corrupted_logit_diff=corrupted_ld,
+            clean_target_prob=float(clean_logits.softmax(-1)[target_id]),
+            corrupted_target_prob=float(
+                corrupted_logits.softmax(-1)[target_id]),
+            recovery=recovery, target_prob=target_prob,
+            positions=descriptions)
+
 
 # --------------------------------------------------------------------------
 # Interactive HTML (self-contained; data embedded as JSON)
@@ -487,6 +695,30 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 <section class="card">
   <canvas id="pca" width="860" height="620"></canvas>
   <div class="legend" id="legend"></div>
+</section>
+
+<section class="card" id="lensCard" style="display:none">
+  <div class="q">第五幕 · LOGIT LENS</div>
+  <h2>如果模型在这一层就必须开口，它会说什么词？</h2>
+  <p>把最后一层的「嘴」（final norm + LM head）接到每一层上，读它中途最想说的词。
+     载体句是 <code id="lensTemplate"></code>。每行一种语言，格子是当前层 top-1 词和概率。
+     拖滑杆：早期回声输入词，中层多半是噪声（massive activation 劫持了 unembedding，
+     这本身就是数据），晚期各语言会先汇合到同一个词，再被最后一层改回语法。</p>
+  <p class="look" id="lensLook"></p>
+  <label style="color:var(--dim);font-size:13px">概念
+    <select id="lensConcept" style="background:var(--panel);color:var(--fg);
+      border:1px solid var(--line);border-radius:8px;padding:5px 10px"></select></label>
+  <div id="lensTable" style="margin-top:12px"></div>
+</section>
+<section class="card" id="patchCard" style="display:none">
+  <div class="q">终幕 · 因果验证（ACTIVATION PATCHING）</div>
+  <h2>不只看：把一块激活搬过去，答案会不会跟着走？</h2>
+  <p id="patchIntro"></p>
+  <p>纵轴 recovery：1 = 移植完全恢复了 clean 答案，0 = 毫无作用。
+     两条线分别在不同 token 位置移植。它们交叉的地方，就是信息搬家的地方。</p>
+  <p class="look" id="patchLook"></p>
+  <canvas id="patch" width="860" height="560"></canvas>
+  <p class="stat" id="patchStat"></p>
 </section>
 <details>
   <summary>展开证据链：对齐曲线 · 相似度矩阵 · 神经元指纹（每张图都讲清怎么读）</summary>
@@ -716,6 +948,84 @@ function drawFinger(layer){
   cv.onmouseleave=hideTip;
 }
 
+
+function drawLens(layer){
+  if(!D.lens) return;
+  $("lensCard").style.display="";
+  $("lensTemplate").textContent = D.lens.template;
+  const sel=$("lensConcept");
+  if(!sel.options.length){
+    D.concepts.forEach(c=>{const o=document.createElement("option");
+      o.value=c;o.textContent=c;sel.appendChild(o);});
+    sel.onchange=()=>drawLens(+slider.value);
+  }
+  const concept=sel.value||D.concepts[0];
+  const rows=D.lens.labels.map((lab,i)=>({lab,i})).filter(x=>x.lab.concept===concept);
+  const tops=rows.map(x=>D.lens.top[layer][x.i][0]);
+  const agree={}; tops.forEach(t=>agree[t[0]]=(agree[t[0]]||0)+1);
+  const bestTop=Object.entries(agree).sort((a,b)=>b[1]-a[1])[0];
+  $("lensTable").innerHTML =
+    `<table style="width:100%;border-collapse:collapse;font-size:14px">`+
+    rows.map((x,r)=>{
+      const [tok,prob]=tops[r];
+      const same = tok===bestTop[0] && bestTop[1]>1;
+      return `<tr style="border-top:1px solid var(--line)">
+        <td style="padding:7px 10px;color:var(--dim);width:130px">${D.language_names[x.lab.lang]} ${x.lab.text}</td>
+        <td style="padding:7px 10px;${same?"color:var(--hot);font-weight:700":""}">${tok.replace(/</g,"&lt;")}</td>
+        <td style="padding:7px 10px;width:200px"><div style="background:var(--line);border-radius:4px;height:10px">
+          <div style="width:${Math.round(prob*100)}%;height:10px;border-radius:4px;background:${same?"var(--hot)":"#58a6ff"}"></div></div></td>
+        <td style="padding:7px 10px;width:70px" class="stat">${(prob*100).toFixed(1)}%</td></tr>`;
+    }).join("")+"</table>";
+  $("lensLook").textContent = bestTop[1]>=Math.ceil(rows.length/2)
+    ? `看点：第 ${layer} 层，${rows.length} 种语言里有 ${bestTop[1]} 种最想说的词是同一个「${bestTop[0]}」——意思已经汇合，语言还没分开。`
+    : `看点：第 ${layer} 层各语言各说各的（最集中的也只有 ${bestTop[1]}/${rows.length}）。往晚层拖，看它们什么时候汇合到同一个词。`;
+}
+function drawPatch(){
+  if(!D.patching) return;
+  $("patchCard").style.display="";
+  const P=D.patching;
+  $("patchIntro").innerHTML =
+    `Clean：<code>${P.clean_prompt}</code> →「${P.target_token}」(P=${P.clean_target_prob})；`+
+    `corrupted：<code>${P.corrupted_prompt}</code>，本应答「${P.baseline_token}」。`+
+    `逐层把 clean 的残差流激活移植进 corrupted，看答案恢复多少。`;
+  const labels=Object.keys(P.recovery);
+  const cv=$("patch"),ctx=cv.getContext("2d"),W=cv.width,H=cv.height,pad=58;
+  ctx.clearRect(0,0,W,H);
+  const nB=P.recovery[labels[0]].length;
+  const sx=i=>pad+i/(nB-1)*(W-2*pad), sy=v=>H-pad-(v+0.1)/1.25*(H-2*pad);
+  ctx.strokeStyle="#30363d";ctx.fillStyle="#8b949e";ctx.font="20px sans-serif";
+  [0,0.5,1].forEach(g=>{ctx.beginPath();ctx.moveTo(pad,sy(g));ctx.lineTo(W-pad,sy(g));ctx.stroke();
+    ctx.fillText(g.toFixed(1),14,sy(g)+6);});
+  ctx.fillText("decoder block",W/2-60,H-10);
+  const cols=["#f0883e","#58a6ff","#3fb950","#bc8cff"];
+  labels.forEach((label,li)=>{
+    const curve=P.recovery[label];
+    ctx.beginPath();ctx.strokeStyle=cols[li%cols.length];ctx.lineWidth=3.5;
+    curve.forEach((v,i)=>{const x=sx(i),y=sy(Math.max(-0.1,Math.min(1.15,v)));
+      i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+    ctx.stroke();
+    curve.forEach((v,i)=>{ctx.beginPath();ctx.arc(sx(i),sy(Math.max(-0.1,Math.min(1.15,v))),4,0,7);
+      ctx.fillStyle=cols[li%cols.length];ctx.fill();});
+    ctx.fillStyle=cols[li%cols.length];ctx.fillRect(pad+6,pad+li*30-16,26,5);
+    ctx.fillStyle="#e6edf3";ctx.fillText(`patch @ ${label}`,pad+42,pad+li*30);
+  });
+  // crossing / story computed from data, not hard-coded
+  if(labels.length>=2){
+    const [a,b]=labels.map(l=>P.recovery[l]);
+    let cross=-1;
+    for(let i=1;i<nB;i++){ if((a[i-1]-b[i-1])*(a[i]-b[i])<=0 && a[i-1]!==b[i-1]) cross=i; }
+    const peak=l=>{const c=P.recovery[l];return c.indexOf(Math.max(...c));};
+    $("patchLook").textContent =
+      `看点：「${labels[0]}」在第 ${peak(labels[0])} 层最强（${Math.max(...a).toFixed(2)}），`+
+      `「${labels[1]}」在第 ${peak(labels[1])} 层最强（${Math.max(...b).toFixed(2)}）`+
+      (cross>0?`，两条线约在第 ${cross} 层交叉——信息就是在那里从一个位置搬到另一个位置的。`:"。");
+  }
+  $("patchStat").textContent = labels.map(l=>{
+    const c=P.recovery[l];
+    return `${l}: block0=${c[0].toFixed(2)} · peak=${Math.max(...c).toFixed(2)} · final=${c[c.length-1].toFixed(2)}`;
+  }).join("   |   ");
+}
+
 function render(){
   const layer=+slider.value;
   $("layerLabel").textContent =
@@ -723,6 +1033,7 @@ function render(){
     (layer===D.best_layer?" · 最认意思 ★":"");
   $("caption").innerHTML = captionFor(layer);
   drawPCA(layer); drawCurve(layer); drawHeat(layer); drawFinger(layer);
+  drawLens(layer); drawPatch();
 }
 slider.addEventListener("input",render);
 document.querySelectorAll(".chapter").forEach(el=>el.onclick=()=>{

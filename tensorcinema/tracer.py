@@ -28,6 +28,10 @@ _KIND_MAP = {
     "embedding": "embedding", "index": "indexing", "select": "indexing",
     "slice": "indexing", "gather": "indexing",
     "layer_norm": "norm", "native_layer_norm": "norm",
+    "expand": "reshape", "_unsafe_view": "reshape",
+    "nll_loss_forward": "loss", "nll_loss_backward": "gradient",
+    "_log_softmax_backward_data": "gradient",
+    "threshold_backward": "gradient", "relu_backward": "gradient",
     "batch_norm": "norm", "group_norm": "norm",
 }
 
@@ -42,6 +46,11 @@ _TITLES = {
     "mean": "Mean", "sum": "Sum", "var": "Variance",
     "view": "Reshape (view)", "reshape": "Reshape",
     "embedding": "Embedding lookup", "layer_norm": "LayerNorm",
+    "expand": "Expand (broadcast view)", "_unsafe_view": "Reshape (view)",
+    "log_softmax": "Log-softmax", "_log_softmax": "Log-softmax", "nll_loss_forward": "Cross-entropy loss",
+    "nll_loss_backward": "Loss backward (dL/dlogits)",
+    "_log_softmax_backward_data": "Log-softmax backward",
+    "threshold_backward": "ReLU backward (gate)",
     "native_layer_norm": "LayerNorm",
 }
 
@@ -54,6 +63,8 @@ _NOTES = {
     "reduction": "Collapses an axis into a summary statistic.",
     "reshape": "Same data, new shape metadata.",
     "norm": "Normalizes activations to stabilize training.",
+    "loss": "A scalar: how wrong the prediction is. Backward starts here.",
+    "gradient": "Backward pass: gradients flow opposite to activations, transposes turn shapes around.",
     "embedding": "Looks up rows of the embedding table by token id.",
 }
 
@@ -61,7 +72,7 @@ _NOTES = {
 _SKIP = {
     "empty", "empty_like", "zeros", "ones", "full", "arange",
     "randn", "rand", "randint", "normal_", "uniform_", "bernoulli",
-    "detach", "alias", "lift_fresh", "_local_scalar_dense",
+    "detach", "alias", "lift_fresh", "_local_scalar_dense", "ones_like",
     "is_same_size", "sym_size", "size", "stride", "dim",
 }
 
