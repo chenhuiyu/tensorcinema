@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Two-Layer MLP — TensorCinema</title>
+<style>
+:root{--bg:#0b0e14;--panel:#141926;--ink:#e8ecf4;--mut:#8b94a7;--acc:#ffb454;--acc2:#59c2ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);
+font:15px/1.55 -apple-system,'Segoe UI',Roboto,'Helvetica Neue',sans-serif}
+header{padding:28px 32px 8px}h1{margin:0;font-size:26px}h1 span{color:var(--acc)}
+.sub{color:var(--mut);margin-top:4px}
+.bar{display:flex;gap:10px;align-items:center;padding:16px 32px;flex-wrap:wrap}
+button{background:var(--panel);color:var(--ink);border:1px solid #2a3350;border-radius:8px;
+padding:8px 16px;cursor:pointer;font-size:14px}button:hover{border-color:var(--acc)}
+input[type=range]{flex:1;min-width:160px;accent-color:var(--acc)}
+#stepLabel{color:var(--mut);min-width:110px}
+main{padding:0 32px 40px}
+.card{background:var(--panel);border:1px solid #232c45;border-radius:14px;padding:22px}
+.op{font-size:21px;font-weight:650}.op code{color:var(--acc2);font-size:14px;margin-left:10px}
+.note{color:var(--mut);margin:6px 0 18px;max-width:760px}
+.flow{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}
+.arrow{font-size:30px;color:var(--acc);align-self:center}
+.tensor{background:#0e1320;border:1px solid #232c45;border-radius:10px;padding:12px}
+.tensor h4{margin:0 0 8px;font-size:13px;color:var(--mut);font-weight:600}
+.tensor h4 b{color:var(--ink)}.shape{color:var(--acc);font-family:ui-monospace,monospace}
+.grid{display:grid;gap:2px}
+.cell{border-radius:3px;display:flex;align-items:center;justify-content:center;
+font:10px ui-monospace,monospace;color:rgba(255,255,255,.92);min-width:14px;min-height:14px}
+.stats{color:var(--mut);font-size:12px;margin-top:8px;font-family:ui-monospace,monospace}
+.slices{display:flex;gap:12px;flex-wrap:wrap}.sliceLabel{color:var(--mut);font-size:12px;margin-bottom:4px}
+.graph{margin-top:22px;color:var(--mut);font-size:13px}
+.graph div{padding:3px 0;cursor:pointer}.graph div.on{color:var(--acc)}
+pre{background:#0e1320;border-radius:10px;padding:14px;overflow:auto;color:#c8d3ea;font-size:13px}
+footer{padding:0 32px 28px;color:var(--mut);font-size:13px}
+</style></head><body>
+<header><h1>🎬 Two-Layer MLP <span>· TensorCinema</span></h1>
+<div class="sub">Every number below came from a real forward pass — traced, not illustrated.
+5 ops. Use ← → keys or press play.</div></header>
+<div class="bar">
+<button id="prev">← Prev</button><button id="play">▶ Play</button><button id="next">Next →</button>
+<input type="range" id="slider" min="0" max="4" value="0">
+<span id="stepLabel"></span></div>
+<main><div class="card" id="card"></div>
+<div class="graph" id="graph"></div>
+
+</main>
+<footer>Made with <b>TensorCinema</b> — make tensors visible.</footer>
+<script>
+const TRACE = {"title": "Two-Layer MLP", "nodes": [{"index": 0, "op": "aten.mm.default", "kind": "matmul", "title": "Matrix multiply", "inputs": [{"name": "in0", "shape": [6, 5], "dtype": "float32", "values": [[-0.0766, 0.3599, -0.782, 0.0715, 0.6648], [-0.2868, 1.6206, -1.5967, -0.0517, -0.306], [0.2485, -0.2226, 0.9132, 0.2043, -0.0776], [-1.8054, -0.476, -0.2929, -0.3481, 0.3487], [0.0371, -0.0677, 0.7737, -0.1092, -0.2712], [0.1416, 0.1295, 0.6814, -0.9583, 0.0639]], "truncated": false, "vmin": -1.8053644895553589, "vmax": 1.6205507516860962, "mean": -0.049000900238752365}, {"name": "in1", "shape": [5, 8], "dtype": "float32", "values": [[0.1269, -0.3462, -0.2277, 1.1062, -0.1885, -0.0718, 0.324, -1.1628], [-0.2645, -0.3447, 0.4789, -0.6445, -0.8242, 0.4145, -0.4186, -0.2648], [-0.2061, 0.3437, -0.0376, -0.2116, 0.2108, -0.1288, -0.7917, 0.698], [-0.6949, -0.0797, 0.1587, 0.0725, -0.3116, -0.0056, -0.1766, -0.4194], [-0.3426, -0.1547, 0.2581, -0.4411, 0.2809, 0.7222, -0.1045, -1.5558]], "truncated": false, "vmin": -1.5558373928070068, "vmax": 1.1062091588974, "mean": -0.130630761384964}], "outputs": [{"name": "out0", "shape": [6, 8], "dtype": "float32", "values": [[-0.2212, -0.4748, 0.4021, -0.4393, -0.2826, 0.7352, 0.3616, -1.6164], [0.0047, -0.9567, 0.8142, -0.8925, -1.688, 0.6774, 0.5339, -0.7124], [-0.2132, 0.3003, -0.1851, 0.2741, 0.2437, -0.2849, -0.5773, 0.4424], [0.0795, 0.6622, 0.2289, -1.8074, 0.8773, 0.2239, -0.1287, 1.6243], [0.032, 0.3271, -0.1573, 0.0326, 0.1698, -0.3257, -0.5246, 0.9826], [0.4873, 0.207, -0.1315, -0.1687, 0.3268, 0.0072, -0.3853, 0.5791]], "truncated": false, "vmin": -1.8074002265930176, "vmax": 1.624280333518982, "mean": -0.011177326552569866}], "scalars": {}, "note": "C[i,j] = Σₖ A[i,k]·B[k,j] — every output cell is a dot product of a row and a column."}, {"index": 1, "op": "aten.add.Tensor", "kind": "elementwise", "title": "Add", "inputs": [{"name": "in0", "shape": [6, 8], "dtype": "float32", "values": [[-0.2212, -0.4748, 0.4021, -0.4393, -0.2826, 0.7352, 0.3616, -1.6164], [0.0047, -0.9567, 0.8142, -0.8925, -1.688, 0.6774, 0.5339, -0.7124], [-0.2132, 0.3003, -0.1851, 0.2741, 0.2437, -0.2849, -0.5773, 0.4424], [0.0795, 0.6622, 0.2289, -1.8074, 0.8773, 0.2239, -0.1287, 1.6243], [0.032, 0.3271, -0.1573, 0.0326, 0.1698, -0.3257, -0.5246, 0.9826], [0.4873, 0.207, -0.1315, -0.1687, 0.3268, 0.0072, -0.3853, 0.5791]], "truncated": false, "vmin": -1.8074002265930176, "vmax": 1.624280333518982, "mean": -0.011177326552569866}, {"name": "in1", "shape": [8], "dtype": "float32", "values": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "truncated": false, "vmin": 0.0, "vmax": 0.0, "mean": 0.0}], "outputs": [{"name": "out0", "shape": [6, 8], "dtype": "float32", "values": [[-0.2212, -0.4748, 0.4021, -0.4393, -0.2826, 0.7352, 0.3616, -1.6164], [0.0047, -0.9567, 0.8142, -0.8925, -1.688, 0.6774, 0.5339, -0.7124], [-0.2132, 0.3003, -0.1851, 0.2741, 0.2437, -0.2849, -0.5773, 0.4424], [0.0795, 0.6622, 0.2289, -1.8074, 0.8773, 0.2239, -0.1287, 1.6243], [0.032, 0.3271, -0.1573, 0.0326, 0.1698, -0.3257, -0.5246, 0.9826], [0.4873, 0.207, -0.1315, -0.1687, 0.3268, 0.0072, -0.3853, 0.5791]], "truncated": false, "vmin": -1.8074002265930176, "vmax": 1.624280333518982, "mean": -0.011177326552569866}], "scalars": {}, "note": "Applied element by element (with broadcasting)."}, {"index": 2, "op": "aten.relu.default", "kind": "activation", "title": "ReLU", "inputs": [{"name": "in0", "shape": [6, 8], "dtype": "float32", "values": [[-0.2212, -0.4748, 0.4021, -0.4393, -0.2826, 0.7352, 0.3616, -1.6164], [0.0047, -0.9567, 0.8142, -0.8925, -1.688, 0.6774, 0.5339, -0.7124], [-0.2132, 0.3003, -0.1851, 0.2741, 0.2437, -0.2849, -0.5773, 0.4424], [0.0795, 0.6622, 0.2289, -1.8074, 0.8773, 0.2239, -0.1287, 1.6243], [0.032, 0.3271, -0.1573, 0.0326, 0.1698, -0.3257, -0.5246, 0.9826], [0.4873, 0.207, -0.1315, -0.1687, 0.3268, 0.0072, -0.3853, 0.5791]], "truncated": false, "vmin": -1.8074002265930176, "vmax": 1.624280333518982, "mean": -0.011177326552569866}], "outputs": [{"name": "out0", "shape": [6, 8], "dtype": "float32", "values": [[0.0, 0.0, 0.4021, 0.0, 0.0, 0.7352, 0.3616, 0.0], [0.0047, 0.0, 0.8142, 0.0, 0.0, 0.6774, 0.5339, 0.0], [0.0, 0.3003, 0.0, 0.2741, 0.2437, 0.0, 0.0, 0.4424], [0.0795, 0.6622, 0.2289, 0.0, 0.8773, 0.2239, 0.0, 1.6243], [0.032, 0.3271, 0.0, 0.0326, 0.1698, 0.0, 0.0, 0.9826], [0.4873, 0.207, 0.0, 0.0, 0.3268, 0.0072, 0.0, 0.5791]], "truncated": false, "vmin": 0.0, "vmax": 1.624280333518982, "mean": 0.24244070053100586}], "scalars": {}, "note": "Applied element by element; shape is preserved."}, {"index": 3, "op": "aten.mm.default", "kind": "matmul", "title": "Matrix multiply", "inputs": [{"name": "in0", "shape": [6, 8], "dtype": "float32", "values": [[0.0, 0.0, 0.4021, 0.0, 0.0, 0.7352, 0.3616, 0.0], [0.0047, 0.0, 0.8142, 0.0, 0.0, 0.6774, 0.5339, 0.0], [0.0, 0.3003, 0.0, 0.2741, 0.2437, 0.0, 0.0, 0.4424], [0.0795, 0.6622, 0.2289, 0.0, 0.8773, 0.2239, 0.0, 1.6243], [0.032, 0.3271, 0.0, 0.0326, 0.1698, 0.0, 0.0, 0.9826], [0.4873, 0.207, 0.0, 0.0, 0.3268, 0.0072, 0.0, 0.5791]], "truncated": false, "vmin": 0.0, "vmax": 1.624280333518982, "mean": 0.24244070053100586}, {"name": "in1", "shape": [8, 3], "dtype": "float32", "values": [[-0.1302, 0.0255, 0.3311], [0.3115, 0.2231, 0.3844], [0.783, 0.266, 0.5024], [-0.4732, -0.0632, 0.1557], [1.2333, -0.5427, 0.8288], [-0.4881, 0.5018, -0.334], [-0.5069, -0.595, 0.2317], [0.2398, 0.0954, -0.0188]], "truncated": false, "vmin": -0.5950051546096802, "vmax": 1.2333439588546753, "mean": 0.12339400500059128}], "outputs": [{"name": "out0", "shape": [6, 3], "dtype": "float32", "values": [[-0.2273, 0.2608, 0.0403], [0.0356, 0.2389, 0.3082], [0.3704, -0.0403, 0.3517], [1.7373, 0.0019, 1.0176], [0.5273, 0.0733, 0.2636], [0.5394, -0.0599, 0.4985]], "truncated": false, "vmin": -0.22728204727172852, "vmax": 1.737263560295105, "mean": 0.3298528492450714}], "scalars": {}, "note": "C[i,j] = Σₖ A[i,k]·B[k,j] — every output cell is a dot product of a row and a column."}, {"index": 4, "op": "aten.add.Tensor", "kind": "elementwise", "title": "Add", "inputs": [{"name": "in0", "shape": [6, 3], "dtype": "float32", "values": [[-0.2273, 0.2608, 0.0403], [0.0356, 0.2389, 0.3082], [0.3704, -0.0403, 0.3517], [1.7373, 0.0019, 1.0176], [0.5273, 0.0733, 0.2636], [0.5394, -0.0599, 0.4985]], "truncated": false, "vmin": -0.22728204727172852, "vmax": 1.737263560295105, "mean": 0.3298528492450714}, {"name": "in1", "shape": [3], "dtype": "float32", "values": [0.0, 0.0, 0.0], "truncated": false, "vmin": 0.0, "vmax": 0.0, "mean": 0.0}], "outputs": [{"name": "out0", "shape": [6, 3], "dtype": "float32", "values": [[-0.2273, 0.2608, 0.0403], [0.0356, 0.2389, 0.3082], [0.3704, -0.0403, 0.3517], [1.7373, 0.0019, 1.0176], [0.5273, 0.0733, 0.2636], [0.5394, -0.0599, 0.4985]], "truncated": false, "vmin": -0.22728204727172852, "vmax": 1.737263560295105, "mean": 0.3298528492450714}], "scalars": {}, "note": "Applied element by element (with broadcasting)."}], "source": ""};
+let i = 0, timer = null;
+const $ = id => document.getElementById(id);
+// diverging scale: blue (neg) -> dark (0) -> orange (pos)
+function color(v, mx) {
+  if (mx === 0) return '#232c45';
+  const t = Math.max(-1, Math.min(1, v / mx));
+  const a = Math.abs(t);
+  const c = t >= 0 ? [255,150,60] : [70,140,255];
+  const base = [20,25,38];
+  const rgb = base.map((b,k)=>Math.round(b + (c[k]-b)*Math.pow(a,0.65)));
+  return `rgb(${rgb.join(',')})`;
+}
+function to2D(values) {
+  // returns list of [label, matrix]
+  if (typeof values === 'number') return [['scalar', [[values]]]];
+  if (!Array.isArray(values) || !values.length) return [['empty', [[]]]];
+  if (typeof values[0] === 'number') return [['', [values]]];
+  if (typeof values[0][0] === 'number') return [['', values]];
+  return values.map((m,k)=>['['+k+']', (typeof m[0]==='number') ? [m] : m]);
+}
+function tensorHTML(s, role) {
+  const mx = Math.max(Math.abs(s.vmin||0), Math.abs(s.vmax||0));
+  const slices = to2D(s.values).slice(0, 4).map(([label, m]) => {
+    const cols = Math.max(...m.map(r=>r.length), 1);
+    const cell = Math.max(14, Math.min(46, Math.floor(300/Math.max(cols, m.length))));
+    const showVal = cols <= 12 && m.length <= 12;
+    const cells = m.flatMap(row => row.map(v =>
+      `<div class="cell" title="${v}" style="background:${color(v,mx)};width:${cell}px;height:${cell}px">${showVal ? v.toFixed(2) : ''}</div>`)).join('');
+    return `<div><div class="sliceLabel">${label}</div>
+      <div class="grid" style="grid-template-columns:repeat(${cols}, ${cell}px)">${cells}</div></div>`;
+  }).join('');
+  const shape = s.shape.length ? '(' + s.shape.join('×') + ')' : 'scalar';
+  const stats = s.vmin === null ? '' :
+    `min ${s.vmin.toFixed(3)} · max ${s.vmax.toFixed(3)} · mean ${s.mean.toFixed(3)}`;
+  return `<div class="tensor"><h4><b>${role}</b> <span class="shape">${shape}</span> ${s.dtype}${s.truncated?' · truncated':''}</h4>
+    <div class="slices">${slices}</div><div class="stats">${stats}</div></div>`;
+}
+function render() {
+  const n = TRACE.nodes[i];
+  $('slider').value = i;
+  $('stepLabel').textContent = `Step ${i+1} / ${TRACE.nodes.length}`;
+  const ins = n.inputs.map((s,k)=>tensorHTML(s, 'input '+(k+1))).join('');
+  const outs = n.outputs.map((s,k)=>tensorHTML(s, 'output'+(n.outputs.length>1?' '+(k+1):''))).join('');
+  $('card').innerHTML = `<div class="op">${n.title}<code>${n.op}</code></div>
+    <div class="note">${n.note||''}</div>
+    <div class="flow">${ins}<div class="arrow">→</div>${outs}</div>`;
+  $('graph').innerHTML = TRACE.nodes.map((m,k)=>
+    `<div class="${k===i?'on':''}" onclick="go(${k})">${k+1}. ${m.title} — ${m.inputs.map(s=>'('+s.shape.join('×')+')').join(' × ')} → ${m.outputs.map(s=>'('+s.shape.join('×')+')').join(', ')}</div>`).join('');
+}
+function go(k) { i = Math.max(0, Math.min(TRACE.nodes.length-1, k)); render(); }
+$('prev').onclick = () => go(i-1);
+$('next').onclick = () => go(i+1);
+$('slider').oninput = e => go(+e.target.value);
+$('play').onclick = () => {
+  if (timer) { clearInterval(timer); timer = null; $('play').textContent = '▶ Play'; return; }
+  $('play').textContent = '⏸ Pause';
+  timer = setInterval(() => {
+    if (i >= TRACE.nodes.length-1) { $('play').click(); return; }
+    go(i+1);
+  }, 1400);
+};
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') go(i+1);
+  if (e.key === 'ArrowLeft') go(i-1);
+});
+render();
+</script></body></html>
