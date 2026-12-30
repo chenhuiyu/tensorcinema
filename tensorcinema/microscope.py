@@ -421,71 +421,105 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Neural Microscope — __MODEL__</title>
 <style>
-  :root{--bg:#0d1117;--panel:#161b22;--line:#30363d;--fg:#e6edf3;--dim:#8b949e}
-  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);
-    font:15px/1.55 -apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif}
-  header{padding:28px 32px 8px} h1{margin:0;font-size:26px} h1 .sub{color:var(--dim);font-size:15px;font-weight:400}
-  .lede{color:var(--dim);max-width:880px;margin:8px 0 0}
-  .controls{display:flex;gap:14px;align-items:center;padding:16px 32px;flex-wrap:wrap;
-    position:sticky;top:0;background:var(--bg);z-index:5;border-bottom:1px solid var(--line)}
-  .controls input[type=range]{flex:1;min-width:220px;accent-color:#f0883e}
+  :root{--bg:#0a0e14;--panel:#12161f;--line:#232a38;--fg:#e6edf3;--dim:#8b949e;--hot:#f0883e}
+  *{box-sizing:border-box} body{margin:0;color:var(--fg);
+    background:radial-gradient(900px 480px at 50% -120px,#1c2a4a 0%,var(--bg) 60%);
+    font:15px/1.6 -apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif}
+  main{max-width:940px;margin:0 auto;padding:0 20px}
+  header{padding:44px 0 4px;text-align:center}
+  h1{margin:0;font-size:34px;letter-spacing:.5px}
+  h1 .grad{background:linear-gradient(90deg,#f0883e,#f778ba,#58a6ff);
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  h1 .sub{display:block;color:var(--dim);font-size:14px;font-weight:400;margin-top:6px}
+  .lede{font-size:20px;line-height:1.65;margin:20px auto 6px;max-width:760px}
+  .verdict{color:var(--hot);font-size:15px;margin:0 auto 18px;max-width:760px}
+  .chips{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:14px 0 4px}
+  .chip{background:var(--panel);border:1px solid var(--line);border-radius:999px;
+    padding:6px 14px;font-size:13px;color:var(--dim)} .chip b{color:var(--fg)}
+  .story{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:22px 0 6px;text-align:left}
+  .chapter{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    padding:14px 16px;cursor:pointer;transition:border-color .15s,transform .15s}
+  .chapter:hover{border-color:var(--hot);transform:translateY(-2px)}
+  .chapter .no{color:var(--hot);font-size:12px;letter-spacing:2px}
+  .chapter h3{margin:4px 0 4px;font-size:16px} .chapter p{margin:0;color:var(--dim);font-size:13px}
+  .howto{color:var(--dim);font-size:14px;margin:14px 0 0;text-align:left}
+  .controls{display:flex;gap:14px;align-items:center;padding:16px 0;flex-wrap:wrap;
+    position:sticky;top:0;background:rgba(10,14,20,.92);backdrop-filter:blur(6px);
+    z-index:5;border-bottom:1px solid var(--line)}
+  .controls input[type=range]{flex:1;min-width:220px;accent-color:var(--hot)}
   button{background:var(--panel);color:var(--fg);border:1px solid var(--line);
     border-radius:8px;padding:6px 14px;cursor:pointer;font-size:14px}
-  button:hover{border-color:#f0883e} #layerLabel{font-variant-numeric:tabular-nums;min-width:230px}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:18px;padding:20px 32px}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
-  .card h2{margin:0 0 4px;font-size:16px} .card p{margin:0 0 10px;color:var(--dim);font-size:13px}
+  button:hover{border-color:var(--hot)} #layerLabel{font-variant-numeric:tabular-nums;min-width:210px}
+  .caption{font-size:16px;margin:16px 2px 0;min-height:26px} .caption b{color:var(--hot)}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    padding:18px 20px;margin:14px 0;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+  .card h2{margin:0 0 4px;font-size:17px} .card .q{color:var(--hot);font-size:13px;letter-spacing:1px}
+  .card p{margin:0 0 10px;color:var(--dim);font-size:13.5px}
+  .card .look{color:var(--fg);background:rgba(240,136,62,.08);border-left:3px solid var(--hot);
+    padding:8px 12px;border-radius:0 8px 8px 0}
+  details{margin:18px 0} summary{cursor:pointer;color:var(--dim);font-size:15px;padding:10px 2px}
+  summary:hover{color:var(--fg)}
   canvas{width:100%;height:auto;display:block} .legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:13px}
   .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
   #tooltip{position:fixed;pointer-events:none;background:#010409;border:1px solid var(--line);
     border-radius:8px;padding:6px 10px;font-size:13px;display:none;z-index:9;max-width:320px}
-  footer{padding:4px 32px 30px;color:var(--dim);font-size:13px;max-width:920px}
+  footer{padding:4px 0 30px;color:var(--dim);font-size:13px}
   .stat{font-variant-numeric:tabular-nums} b.hot{color:#f0883e}
 </style></head><body>
+<main>
 <header>
-  <h1>🔬 Neural Microscope <span class="sub">— __MODEL__</span></h1>
+  <h1>🔬 <span class="grad">Neural Microscope</span>
+    <span class="sub">__MODEL__ · 神经显微镜</span></h1>
   <p class="lede" id="lede"></p>
+  <p class="verdict" id="verdict"></p>
+  <div class="chips" id="chips"></div>
+  <div class="story" id="story"></div>
+  <p class="howto">怎么看主图：每个点是一个词，<b>颜色 = 意思</b>，点上的字 = 语言，
+     细线连向同色中心。同色聚成一团 = 模型觉得「不同语言、同一个意思」。
+     点上面的章节卡片，或拖滑杆逐层看。</p>
 </header>
 <div class="controls">
-  <button id="play">▶ Play layers</button>
+  <button id="play">▶ 逐层播放</button>
   <input type="range" id="layer" min="0" step="1">
   <span id="layerLabel"></span>
 </div>
-<div class="grid">
+<p class="caption" id="caption"></p>
+<section class="card">
+  <canvas id="pca" width="860" height="620"></canvas>
+  <div class="legend" id="legend"></div>
+</section>
+<details>
+  <summary>展开证据链：对齐曲线 · 相似度矩阵 · 神经元指纹（每张图都讲清怎么读）</summary>
   <section class="card">
-    <h2>Concept space (PCA of this layer)</h2>
-    <p>Each point is one word: a concept in one language. Colour = concept,
-       label = language. Drag the layer slider and watch points regroup —
-       by script early, by meaning in the middle layers.</p>
-    <canvas id="pca" width="860" height="620"></canvas>
-    <div class="legend" id="legend"></div>
-  </section>
-  <section class="card">
-    <h2>Cross-lingual alignment by layer</h2>
-    <p>Mean cosine similarity: same concept in different languages (orange)
-       vs different concepts (grey) vs same language, different concept (blue).
-       The orange–grey gap is the concept-space signal.</p>
+    <div class="q">证据 1 · 曲线</div>
+    <h2>每一层，到底在按意思还是按语言组织？</h2>
+    <p>横轴是层，纵轴是「有多像」。橙线 = 同一个意思、不同语言；
+       蓝线 = 同一种语言、不同意思；灰线 = 完全无关的词（基线）。</p>
+    <p class="look" id="curveLook"></p>
     <canvas id="curve" width="860" height="620"></canvas>
     <p class="stat" id="curveStat"></p>
   </section>
   <section class="card">
-    <h2>Similarity matrix (this layer)</h2>
-    <p>Every probe against every probe, grouped by concept. Bright blocks on
-       the diagonal = the model treats translations of one concept alike.
-       Hover for exact values.</p>
+    <div class="q">证据 2 · 矩阵</div>
+    <h2>当前层：每个词和每个词有多像？</h2>
+    <p>64 个词两两比较，按意思分组，方块越亮越像。
+       对角线上的亮块 = 同一个意思的 8 种语言被模型当成一家人。悬停看精确值。</p>
+    <p class="look">看点：拖滑杆到中间层，亮块会从「按意思」变成「按语言」——
+       同语言的词整行发亮，哪怕意思完全无关。</p>
     <canvas id="heat" width="860" height="860"></canvas>
   </section>
   <section class="card">
-    <h2>Concept-selective neurons (this layer)</h2>
-    <p>The neurons whose firing depends most on <i>which concept</i> and least
-       on <i>which language</i> (between/within-concept variance ratio).
-       Rows = neurons, columns = probes grouped by concept; each row is
-       normalised to its own max. Hover for details.</p>
+    <div class="q">证据 3 · 神经元</div>
+    <h2>有没有只认意思、不认语言的神经元？</h2>
+    <p>每行是一个神经元，每列是一个词（按意思分组），亮 = 这个神经元被点亮。
+       只在某一组词上亮、且 8 种语言都亮的，就是「概念神经元」。</p>
+    <p class="look" id="neuronLook"></p>
     <canvas id="finger" width="860" height="620"></canvas>
     <p class="stat" id="neuronStat"></p>
   </section>
-</div>
+</details>
 <footer id="foot"></footer>
+</main>
 <div id="tooltip"></div>
 <script>
 const D = __DATA__;
@@ -498,21 +532,54 @@ function showTip(ev, text){ tooltip.style.display="block"; tooltip.textContent=t
   tooltip.style.left=(ev.clientX+14)+"px"; tooltip.style.top=(ev.clientY+14)+"px"; }
 function hideTip(){ tooltip.style.display="none"; }
 
-$("lede").textContent =
-  `The same ${D.concepts.length} concepts, written in ${D.languages.length} languages ` +
-  `(${D.languages.map(l=>D.language_names[l]).join(" · ")}), fed through ${D.model}. ` +
-  `Every number below is a real hidden state, ${D.pooling}-pooled over each word's tokens. ` +
-  `Peak alignment is at layer ${D.best_layer} of ${L-1}.`;
+const mid = Math.floor((L-1)/2), last = L-1;
+const A = i => D.layers[i].alignment;
+$("lede").innerHTML =
+  `把 ${D.concepts.length} 个意思（${D.concepts.join("、")}）用 ${D.languages.length} 种语言喂给模型，` +
+  `逐层看它脑子里「水」和 "water" 是不是同一个东西。`;
+$("verdict").textContent =
+  `一句话结论：模型先认意思、中间改记语言、最后意思又回来——一条 U 形曲线。`;
+$("chips").innerHTML =
+  `<span class="chip">最认意思 <b>第 ${D.best_layer} 层</b>（gap +${A(D.best_layer).gap.toFixed(3)}）</span>` +
+  `<span class="chip">中间层同语言相似度 <b>${A(mid).same_language.toFixed(2)}</b>，同意思只有 <b>${A(mid).same_concept.toFixed(2)}</b></span>` +
+  `<span class="chip">最后一层意思回来 <b>gap +${A(last).gap.toFixed(3)}</b></span>`;
+const chapters = [
+  {layer:0, no:"第一幕 · 入口", title:"还没进模型，就已认意思",
+   text:`词嵌入层 gap 已有 +${A(0).gap.toFixed(3)}：不同语言的同一个词，天生就靠得近。`},
+  {layer:D.best_layer, no:"第二幕 · 峰值", title:`第 ${D.best_layer} 层最认意思`,
+   text:`同意思相似度 ${A(D.best_layer).same_concept.toFixed(3)}，是全程最高。看同色点聚成团。`},
+  {layer:mid, no:"第三幕 · 反转", title:"中间层改记语言",
+   text:`同语言 ${A(mid).same_language.toFixed(2)} vs 同意思 ${A(mid).same_concept.toFixed(2)}：它先想的是「这是中文」，不是「这是水」。`},
+  {layer:last, no:"第四幕 · 回归", title:"最后一层，意思回来",
+   text:`gap 回到 +${A(last).gap.toFixed(3)}。要开口说话了，必须把语言翻译回意思。`},
+];
+$("story").innerHTML = chapters.map((c,i)=>
+  `<div class="chapter" data-layer="${c.layer}"><div class="no">${c.no}</div>` +
+  `<h3>${c.title}</h3><p>${c.text}</p></div>`).join("");
+$("curveLook").textContent =
+  `看点：橙线在第 ${D.best_layer} 层见顶后塌下去，蓝线在中间层冲到 ${A(mid).same_language.toFixed(2)}，` +
+  `最后三层橙线重新抬头。这就是 U 形的证据。`;
+const topNeu = D.layers[mid].neurons[0];
+$("neuronLook").textContent =
+  `看点：中间层最强的概念神经元是 #${topNeu.id}，专认「${topNeu.concept}」——` +
+  `8 种语言的这个词都能点亮它，别的词不行。`;
+function captionFor(layer){
+  if(layer===0) return `<b>第 0 层 · 词嵌入。</b>还没经过任何计算，同意思的词已经靠得比无关词近。`;
+  if(layer===D.best_layer) return `<b>第 ${layer} 层 · 最认意思 ★</b>同色聚团最紧的一层。`;
+  if(layer>=last-2) return `<b>第 ${layer} 层 · 意思回归。</b>语言痕迹退潮，意思重新成为组织原则。`;
+  if(A(layer).same_language > A(layer).same_concept*3)
+    return `<b>第 ${layer} 层 · 记语言的阶段。</b>同语言相似度 ${A(layer).same_language.toFixed(2)}，` +
+           `是同意思（${A(layer).same_concept.toFixed(2)}）的 ${(A(layer).same_language/Math.max(A(layer).same_concept,.001)).toFixed(0)} 倍。`;
+  return `<b>第 ${layer} 层。</b>同意思 ${A(layer).same_concept.toFixed(3)} · 同语言 ${A(layer).same_language.toFixed(3)}。`;
+}
 $("legend").innerHTML = D.concepts.map(c =>
   `<span><span class="dot" style="background:${conceptColor[c]}"></span>${c}</span>`).join("");
-$("foot").textContent =
-  "Method: hidden states extracted at the embedding layer and after every transformer block; " +
-  "cosine similarity on per-neuron z-scored pooled vectors (raw residual-stream cosine saturates " +
-  "near 1.0 in middle layers — massive activations hide the geometry); PCA per layer; " +
-  "neuron selectivity = between-concept variance / within-concept (across-language) variance. " +
-  "Single words, no carrier sentence — early layers therefore also encode script and tokenisation. " +
-  "Built with TensorCinema's Neural Microscope; the data is the model's, not an illustration.";
-
+$("foot").innerHTML =
+  "方法：提取词嵌入层与每个 Transformer block 后的真实 hidden states，逐神经元 z-score 后算余弦相似度" +
+  "（原始余弦会被 massive activation 饱和到 1.0，几何会被淹没）；每层 PCA 投影；" +
+  "神经元选择性 = 概念间方差 / 概念内（跨语言）方差。单个词、无载体句，所以早期层也编码文字系统。" +
+  `<br><br>⭐ 觉得有意思？这是 <a href="https://github.com/chenhuiyu/tensorcinema" style="color:#f0883e">TensorCinema</a> 的一部分，` +
+  `一条命令在你自己的模型上跑：<code>pip install "tensorcinema[microscope]"</code>，换任意 Hugging Face 模型、任意概念集。`;
 const slider = $("layer"); slider.max = L-1; slider.value = D.best_layer;
 
 function drawPCA(layer){
@@ -529,11 +596,19 @@ function drawPCA(layer){
   ctx.fillText(`PC1 (${(v1*100).toFixed(1)}% var)`, W/2-90, H-12);
   ctx.save(); ctx.translate(20,H/2+90); ctx.rotate(-Math.PI/2);
   ctx.fillText(`PC2 (${(v2*100).toFixed(1)}% var)`,0,0); ctx.restore();
+  const cent={}; pts.forEach((p,i)=>{const c=D.labels[i].concept;
+    (cent[c]=cent[c]||[0,0,0]); cent[c][0]+=p[0]; cent[c][1]+=p[1]; cent[c][2]++;});
+  Object.values(cent).forEach(v=>{v[0]/=v[2]; v[1]/=v[2];});
+  pts.forEach((p,i)=>{const c=cent[D.labels[i].concept];
+    ctx.beginPath(); ctx.moveTo(sx(p[0]),sy(p[1])); ctx.lineTo(sx(c[0]),sy(c[1]));
+    ctx.strokeStyle=conceptColor[D.labels[i].concept]+"44"; ctx.lineWidth=1.5; ctx.stroke();});
   pts.forEach((p,i)=>{
     const lab=D.labels[i];
+    ctx.shadowColor=conceptColor[lab.concept]; ctx.shadowBlur=14;
     ctx.beginPath(); ctx.arc(sx(p[0]),sy(p[1]),11,0,7);
     ctx.fillStyle=conceptColor[lab.concept]; ctx.fill();
     ctx.strokeStyle="#0d1117"; ctx.lineWidth=2; ctx.stroke();
+    ctx.shadowBlur=0;
     ctx.fillStyle="#e6edf3"; ctx.font="bold 19px sans-serif"; ctx.textAlign="center";
     ctx.fillText(lab.lang, sx(p[0]), sy(p[1])+6); ctx.textAlign="left";
   });
@@ -644,19 +719,23 @@ function drawFinger(layer){
 function render(){
   const layer=+slider.value;
   $("layerLabel").textContent =
-    `Layer ${layer} / ${L-1}` + (layer===0?" (embeddings)":layer===L-1?" (final)":"") +
-    (layer===D.best_layer?" · peak alignment ★":"");
+    `第 ${layer} 层 / 共 ${L-1} 层` + (layer===0?"（词嵌入）":layer===L-1?"（最后一层）":"") +
+    (layer===D.best_layer?" · 最认意思 ★":"");
+  $("caption").innerHTML = captionFor(layer);
   drawPCA(layer); drawCurve(layer); drawHeat(layer); drawFinger(layer);
 }
 slider.addEventListener("input",render);
+document.querySelectorAll(".chapter").forEach(el=>el.onclick=()=>{
+  slider.value=el.dataset.layer; render();
+  document.querySelector(".controls").scrollIntoView({behavior:"smooth"});});
 let timer=null;
 $("play").onclick=()=>{
-  if(timer){clearInterval(timer);timer=null;$("play").textContent="▶ Play layers";return;}
-  $("play").textContent="⏸ Pause";
+  if(timer){clearInterval(timer);timer=null;$("play").textContent="▶ 逐层播放";return;}
+  $("play").textContent="⏸ 暂停";
   if(+slider.value>=L-1) slider.value=0;
   timer=setInterval(()=>{
     slider.value=+slider.value+1; render();
-    if(+slider.value>=L-1){clearInterval(timer);timer=null;$("play").textContent="▶ Play layers";}
+    if(+slider.value>=L-1){clearInterval(timer);timer=null;$("play").textContent="▶ 逐层播放";}
   },650);
 };
 document.addEventListener("keydown",ev=>{

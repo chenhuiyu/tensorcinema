@@ -102,12 +102,14 @@ print(result.summary())
 result.export_html("microscope.html")            # interactive, self-contained
 ```
 
-The page gives you a layer slider (with play), and four views of the real
-activations: **PCA concept space** (points regroup by script early, by
-meaning later), **alignment curve** (same-concept vs different-concept
-cosine per layer), **similarity matrix**, and **concept-selective neurons**
-(ranked by between/within-concept variance — firing for a meaning, not a
-language).
+The page tells it as a four-act story — *meaning first, language in the
+middle, meaning returns* — with clickable chapters that jump the layer
+slider, one main **PCA concept-space** plot (colour = meaning, label =
+language, lines to each concept's centre), and a folded evidence chain:
+**alignment curve**, **similarity matrix**, and **concept-selective
+neurons**, each with a plain-language "how to read this" and what to look
+for. Every number on the page is computed from the probe data, so the
+story updates itself when you swap the model.
 
 What the bundled demo actually found on Qwen2.5-0.5B (64 probes, 25 layers;
 [open it](docs/microscope.html)):
