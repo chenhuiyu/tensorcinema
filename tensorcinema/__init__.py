@@ -11,7 +11,9 @@ every heatmap cell is a number your model actually computed.
 ...     return weights @ v
 """
 from .ir import OpNode, TensorSnapshot, Trace
+from .microscope import DEFAULT_CONCEPTS, MicroscopeResult, NeuralMicroscope
 from .tracer import trace, visualize
 
-__version__ = "0.1.0"
-__all__ = ["trace", "visualize", "Trace", "OpNode", "TensorSnapshot", "__version__"]
+__version__ = "0.2.0"
+__all__ = ["trace", "visualize", "Trace", "OpNode", "TensorSnapshot",
+           "NeuralMicroscope", "MicroscopeResult", "DEFAULT_CONCEPTS", "__version__"]

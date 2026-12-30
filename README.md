@@ -81,15 +81,63 @@ softmax / activation / reduction / …), snapshots inputs and outputs
 (truncating very large tensors), and lets execution proceed untouched.
 Your function's return value is exactly what it would have been.
 
+## 🔬 Neural Microscope: one concept, eight languages
+
+The same concept, written in eight languages — *water, 水, 水, eau, Wasser,
+agua, вода, 물* — fed through one model, with every layer's hidden state
+extracted and compared. Does the model keep a language-neutral concept
+space, and if so, where?
+
+```bash
+pip install "tensorcinema[microscope]"
+python examples/neural_microscope.py            # Qwen/Qwen2.5-0.5B, CPU
+```
+
+```python
+from tensorcinema.microscope import NeuralMicroscope, DEFAULT_CONCEPTS
+
+scope = NeuralMicroscope("Qwen/Qwen2.5-0.5B")   # any HF causal LM
+result = scope.probe(DEFAULT_CONCEPTS)           # 8 concepts x 8 languages
+print(result.summary())
+result.export_html("microscope.html")            # interactive, self-contained
+```
+
+The page gives you a layer slider (with play), and four views of the real
+activations: **PCA concept space** (points regroup by script early, by
+meaning later), **alignment curve** (same-concept vs different-concept
+cosine per layer), **similarity matrix**, and **concept-selective neurons**
+(ranked by between/within-concept variance — firing for a meaning, not a
+language).
+
+What the bundled demo actually found on Qwen2.5-0.5B (64 probes, 25 layers;
+[open it](docs/microscope.html)):
+
+- **Concept alignment peaks early**: layer 2, same-concept cosine 0.089 vs
+  different-concept −0.026 (gap +0.115), and re-emerges at the final layer
+  (+0.096). Embeddings already carry some of it (+0.086).
+- **Middle layers keep language, not meaning**: same-language similarity
+  reaches ≈0.31 while same-concept sits at ≈0.03 — the residual stream
+  remembers *which language* far more strongly than *which concept*.
+- **One neuron tries to drown everything**: #62 holds 96–97% of raw
+  variance in layers 3–21 (a textbook massive activation) and raw cosine
+  saturates at ≈1.000. The microscope z-scores per neuron by default and
+  flags the culprit; `normalize="none"` shows you the saturated version.
+
+Single words, no carrier sentence — early layers therefore also encode
+script and tokenisation. Bring your own concepts:
+`probe({"dog": {"en": "dog", "zh": "狗", ...}, ...})`, or a carrier
+template: `probe(..., template="The word is {word}")`.
+
 ## Examples
 
 ```bash
-python examples/attention.py   # scaled dot-product attention
-python examples/mlp.py         # two-layer MLP
+python examples/attention.py        # scaled dot-product attention
+python examples/mlp.py              # two-layer MLP
+python examples/neural_microscope.py  # cross-lingual concept space (needs [microscope])
 ```
 
 Pre-rendered interactive demos live in [`docs/`](docs/)
-([attention](docs/attention.html) · [mlp](docs/mlp.html)) — open them in a browser.
+([attention](docs/attention.html) · [mlp](docs/mlp.html) · [neural microscope](docs/microscope.html)) — open them in a browser.
 
 ## Roadmap
 
@@ -97,6 +145,7 @@ Pre-rendered interactive demos live in [`docs/`](docs/)
 - [ ] Multi-head attention view (per-head slices side by side)
 - [ ] MP4 export and narrated walkthroughs
 - [ ] Diff mode: same input, two checkpoints, side-by-side movies
+- [x] Neural Microscope: cross-lingual concept-space probing
 - [ ] `nn.Module` hook mode for whole-model filming
 
 ## Why
@@ -111,6 +160,8 @@ TensorCinema films the computation you actually ran.
 **中文简介**：TensorCinema 把一次真实的 PyTorch 前向传播拍成可交互的"电影"。
 每个热力图格子都是模型真实算出的数（用 `TorchDispatchMode` 追踪，不是画的、
 不是 LLM 编的）。装饰器一行接入，导出交互式 HTML、GIF 和 JSON IR，
-适合教学、调试和写技术博客。
+适合教学、调试和写技术博客。新增 Neural Microscope：把同一概念的八种语言
+（water/水/eau/Wasser/вода…）喂进同一个模型，逐层提取神经元激活，
+看概念空间在哪里形成、哪些神经元只认含义不认语言。
 
 MIT © Huiyu Chen
