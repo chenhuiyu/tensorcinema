@@ -2,7 +2,17 @@
 
 **Turn a PyTorch forward pass into a movie.** Step through operations, inspect tensor values and export an interactive HTML file or a GIF.
 
-[Try the attention puzzle](https://chenhuiyu.github.io/attention-lab/) · [中文挑战](https://chenhuiyu.github.io/attention-lab/?lang=zh) · [Trace your model](#quick-start) · [Offline puzzle](docs/attention-lab.html)
+[Trace your model](#quick-start) · [中文实验室](https://chenhuiyu.github.io/attention-lab/?lang=zh) · [Offline lab](docs/attention-lab.html)
+
+### Three attention experiments you can run in your browser
+
+| Experiment | Try this | Watch |
+|---|---|---|
+| [01 · Mask](https://chenhuiyu.github.io/attention-lab/?lab=1&t=4) | Hide the future token | Which key wins? |
+| [02 · Scale](https://chenhuiyu.github.io/attention-lab/?lab=2&t=10) | Toggle √d scaling at 1,024 dimensions | How peaked is softmax? |
+| [03 · Values](https://chenhuiyu.github.io/attention-lab/?lab=3&t=-2) | Mute a value carrying 50% of the weight | Can removing a contribution increase the output? |
+
+Each link opens a specific starting state. Change the controls and copy a link to your result. These examples use synthetic inputs. Run `node tests/attention-lab.cjs` from the repository root to check the calculations in both languages.
 
 **Can C give itself 90% attention?** Start with scores `[0, 1, 2, 4]` for A, B, C, D. Try lowering the temperature. Then switch on the causal mask.
 
@@ -22,9 +32,11 @@ for causal in (False, True):
     print(f"{logits.softmax(0)[2].item():.2%}")
 ```
 
-The puzzle uses fixed teaching scores in JavaScript. Download the offline HTML and open it in a browser to play locally.
+Download the offline HTML and open it in a browser to play locally.
 
 </details>
+
+### Inside a PyTorch forward pass
 
 The movie below uses a real PyTorch trace captured with `TorchDispatchMode`.
 
