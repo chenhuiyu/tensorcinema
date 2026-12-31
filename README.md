@@ -1,11 +1,32 @@
-# 🎬 TensorCinema
+# TensorCinema
 
-**Make tensors visible.**
+**Turn a PyTorch forward pass into a movie.** Step through operations, inspect tensor values and export an interactive HTML file or a GIF.
 
-TensorCinema traces a *real* PyTorch forward pass and turns it into an
-interactive movie. Every heatmap cell is a number your model actually
-computed — traced with `TorchDispatchMode`, never illustrated by an LLM,
-never faked for the diagram.
+[Try the attention puzzle](https://chenhuiyu.github.io/attention-lab/) · [中文挑战](https://chenhuiyu.github.io/attention-lab/?lang=zh) · [Trace your model](#quick-start) · [Offline puzzle](docs/attention-lab.html)
+
+**Can C give itself 90% attention?** Start with scores `[0, 1, 2, 4]` for A, B, C, D. Try lowering the temperature. Then switch on the causal mask.
+
+<details>
+<summary>Reveal the answer and reproduce it in PyTorch</summary>
+
+At T = 0.4, C gets **0.67%** with all keys visible and **91.84%** when D is hidden. Positive temperature preserves the ranking. Masking D changes which key can win.
+
+```python
+import torch
+
+scores = torch.tensor([0., 1., 2., 4.])
+for causal in (False, True):
+    logits = scores / 0.4
+    if causal:
+        logits[3] = -torch.inf
+    print(f"{logits.softmax(0)[2].item():.2%}")
+```
+
+The puzzle uses fixed teaching scores in JavaScript. Download the offline HTML and open it in a browser to play locally.
+
+</details>
+
+The movie below uses a real PyTorch trace captured with `TorchDispatchMode`.
 
 ![Scaled dot-product attention, filmed from a real forward pass](docs/assets/attention.gif)
 
@@ -43,6 +64,10 @@ Or trace a block:
 ```python
 from tensorcinema import trace
 
+import torch
+
+x, w1, b1 = torch.randn(4, 8), torch.randn(8, 6), torch.zeros(6)
+w2, b2 = torch.randn(6, 3), torch.zeros(3)
 with trace("Two-Layer MLP") as t:
     h = torch.relu(x @ w1 + b1)
     logits = h @ w2 + b2
@@ -69,11 +94,13 @@ print(t.to_json())          # the IR: ops, shapes, real intermediate values
 
 ## How it works
 
-```
-your code ──▶ TorchDispatchMode ──▶ IR (ops + shapes + real values)
-                                        ├──▶ interactive HTML
-                                        ├──▶ animated GIF
-                                        └──▶ JSON
+```mermaid
+flowchart TD
+  A[PyTorch forward pass] --> B[TorchDispatchMode]
+  B --> C[Operations, shapes and values]
+  C --> D[Interactive HTML]
+  C --> E[Animated GIF]
+  C --> F[JSON trace]
 ```
 
 The tracer intercepts every `aten` op, classifies it (matmul / transpose /
@@ -89,7 +116,7 @@ extracted and compared. Does the model keep a language-neutral concept
 space, and if so, where?
 
 ```bash
-pip install "tensorcinema[microscope]"
+pip install "tensorcinema[microscope] @ git+https://github.com/chenhuiyu/tensorcinema"
 python examples/neural_microscope.py            # Qwen/Qwen2.5-0.5B, CPU
 ```
 
@@ -229,5 +256,7 @@ TensorCinema films the computation you actually ran.
 逼模型在中间层开口（第 21 层八种语言的 water 全部汇合到英文 " water"）；
 activation patching 把一块激活从 France 的句子移植到 China 的句子，
 看答案在第几层搬家——从观察升级到因果干预。
+
+[Explore the project map](https://github.com/chenhuiyu/chenhuiyu.github.io#项目地图--project-map) · [Historical algorithms](https://github.com/chenhuiyu/PaleoCompute)
 
 MIT © Huiyu Chen
