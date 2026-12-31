@@ -91,6 +91,20 @@ print(t.to_json())          # the IR: ops, shapes, real intermediate values
 
 ![Two-layer MLP forward pass](docs/assets/mlp.gif)
 
+## What to inspect in your first trace
+
+For the example above, pause before and after softmax. The shapes below describe the mathematical steps. A backend can expose additional operations in the trace.
+
+| Step | Expected shape | Check |
+| --- | --- | --- |
+| Transpose keys | 8 × 4 | Each column now describes one key. |
+| Multiply Q by Kᵀ | 4 × 4 | Row 0 contains four scores for the first query. |
+| Divide by √8 | 4 × 4 | The largest entry in each row stays in the same column. |
+| Softmax over keys | 4 × 4 | Each row sums to approximately one. |
+| Multiply by V | 4 × 8 | Each output row mixes four value vectors. |
+
+Try changing only V to zeros. The attention weights stay the same and the final output becomes zero. Keep Q and K fixed between runs. Use synthetic inputs when sharing a trace because exported snapshots can contain actual data.
+
 ## What you get
 
 - **Interactive HTML** — step through ops with ←/→ or press play; hover any
